@@ -1,0 +1,158 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+_G.AutoHitbox = true
+
+-- ==================== UI STATE ====================
+local uiPos = Vector2.new(100, 100)
+local uiSize = Vector2.new(280, 200)
+local dragging = false
+local dragOffset = Vector2.new(0, 0)
+local unitCount, currentDist = 0, 0
+local lastM1 = false
+
+-- ==================== UI HELPERS ====================
+local function Create(type, props)
+    local obj = Drawing.new(type)
+    for i, v in pairs(props) do
+        if i == "Color" then pcall(function() obj.Color = v end) pcall(function() obj.Color3 = v end)
+        else obj[i] = v end
+    end
+    return obj
+end
+
+-- Visual Frames
+local Shadow = Create("Square", {Size = uiSize + Vector2.new(8, 8), Color = Color3.fromRGB(0, 0, 0), Transparency = 0.4, Filled = true, Visible = true})
+local MainBG = Create("Square", {Size = uiSize, Color = Color3.fromRGB(10, 10, 14), Transparency = 0.98, Filled = true, Visible = true})
+local Accent = Create("Square", {Size = Vector2.new(3, 200), Color = Color3.fromRGB(180, 0, 255), Filled = true, Visible = true})
+local Title = Create("Text", {Text = "PHANTOM_INTEL // V5.6", Size = 15, Color = Color3.fromRGB(180, 0, 255), Outline = true, Visible = true, Font = 3})
+local Div = Create("Line", {Thickness = 1, Color = Color3.fromRGB(180, 0, 255), Transparency = 0.4, Visible = true})
+
+-- Data Feed
+local StatusLabel = Create("Text", {Text = "> SYSTEM_STATE:", Size = 13, Color = Color3.fromRGB(140, 140, 145), Outline = true, Visible = true, Font = 2})
+local StatusVal = Create("Text", {Size = 13, Outline = true, Visible = true, Font = 3})
+local TargetLabel = Create("Text", {Text = "> TARGET_LOCKS:", Size = 13, Color = Color3.fromRGB(140, 140, 145), Outline = true, Visible = true, Font = 2})
+local TargetVal = Create("Text", {Size = 13, Color = Color3.fromRGB(255, 255, 255), Outline = true, Visible = true, Font = 3})
+local DistLabel = Create("Text", {Text = "> UNIT_RANGE:", Size = 13, Color = Color3.fromRGB(140, 140, 145), Outline = true, Visible = true, Font = 2})
+local DistVal = Create("Text", {Size = 13, Outline = true, Visible = true, Font = 3})
+
+-- Toggle Button
+local BtnBG = Create("Square", {Size = Vector2.new(250, 28), Color = Color3.fromRGB(20, 20, 25), Filled = true, Visible = true})
+local BtnText = Create("Text", {Text = "INITIALIZE BYPASS PROTOCOL", Size = 13, Color = Color3.fromRGB(255, 255, 255), Outline = true, Visible = true, Font = 2})
+local BtnCircle = Create("Circle", {Radius = 6, Thickness = 2, Color = Color3.fromRGB(180, 0, 255), Filled = false, Visible = true})
+local BtnFill = Create("Circle", {Radius = 3, Color = Color3.fromRGB(180, 0, 255), Filled = true, Visible = true})
+
+-- Footer
+local LoadLabel = Create("Text", {Text = "NEURAL_LINK", Size = 10, Color = Color3.fromRGB(80, 80, 90), Outline = true, Visible = true, Font = 2})
+local LoadBar = Create("Square", {Size = Vector2.new(250, 4), Color = Color3.fromRGB(180, 0, 255), Filled = true, Visible = true})
+
+-- ==================== RENDER LOOP ====================
+RunService.RenderStepped:Connect(function()
+    local theme = _G.AutoHitbox and Color3.fromRGB(180, 0, 255) or Color3.fromRGB(255, 40, 60)
+    local lp = Players.LocalPlayer
+    local m = lp:GetMouse()
+    local m1 = ismouse1pressed()
+
+    if m1 and not lastM1 then
+        local inDrag = m.X >= uiPos.X and m.X <= uiPos.X + 280 and m.Y >= uiPos.Y and m.Y <= uiPos.Y + 35
+        local inBtn = m.X >= uiPos.X + 15 and m.X <= uiPos.X + 265 and m.Y >= uiPos.Y + 115 and m.Y <= uiPos.Y + 143
+        
+        if inBtn then
+            _G.AutoHitbox = not _G.AutoHitbox
+        elseif inDrag then
+            dragging = true
+            dragOffset = Vector2.new(m.X - uiPos.X, m.Y - uiPos.Y)
+        end
+    elseif not m1 then
+        dragging = false
+    end
+    lastM1 = m1
+
+    if dragging then
+        uiPos = Vector2.new(m.X - dragOffset.X, m.Y - dragOffset.Y)
+    end
+
+    Shadow.Position = uiPos - Vector2.new(4, 4)
+    MainBG.Position = uiPos
+    Accent.Position = uiPos
+    Accent.Color = theme
+    Title.Position = uiPos + Vector2.new(15, 10)
+    Title.Color = theme
+    Div.From = uiPos + Vector2.new(15, 30)
+    Div.To = uiPos + Vector2.new(265, 30)
+
+    StatusLabel.Position = uiPos + Vector2.new(15, 45)
+    StatusVal.Position = uiPos + Vector2.new(125, 45)
+    StatusVal.Text = _G.AutoHitbox and "STABLE" or "INACTIVE"
+    StatusVal.Color = theme
+
+    TargetLabel.Position = uiPos + Vector2.new(15, 65)
+    TargetVal.Position = uiPos + Vector2.new(125, 65)
+    TargetVal.Text = tostring(unitCount) .. " UNITS"
+
+    DistLabel.Position = uiPos + Vector2.new(15, 85)
+    DistVal.Position = uiPos + Vector2.new(125, 85)
+    DistVal.Text = (currentDist < 9999 and _G.AutoHitbox) and math.floor(currentDist) .. " STUDS" or "---"
+    DistVal.Color = theme
+
+    BtnBG.Position = uiPos + Vector2.new(15, 115)
+    BtnText.Position = uiPos + Vector2.new(45, 121)
+    BtnCircle.Position = uiPos + Vector2.new(30, 129)
+    BtnCircle.Color = theme
+    BtnFill.Position = BtnCircle.Position
+    BtnFill.Visible = _G.AutoHitbox
+    BtnFill.Color = theme
+
+    LoadLabel.Position = uiPos + Vector2.new(15, 160)
+    LoadBar.Position = uiPos + Vector2.new(15, 175)
+    local targetW = _G.AutoHitbox and 250 or 2
+    LoadBar.Size = Vector2.new(LoadBar.Size.X + (targetW - LoadBar.Size.X) * 0.1, 4)
+    LoadBar.Color = theme
+end)
+
+-- ==================== HITBOX LOGIC (WITH CORPSE CLEANUP) ====================
+local Cache = {}
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        local count, dist = 0, 9999
+        local lp = Players.LocalPlayer
+        local char = lp.Character
+        local myRP = char and char:FindFirstChild("HumanoidRootPart")
+
+        for _, v in ipairs(Workspace:GetChildren()) do
+            if v:IsA("Model") and v:FindFirstChild("Head") and v:FindFirstChildOfClass("Humanoid") then
+                if not Players:FindFirstChild(v.Name) then
+                    local head = v.Head
+                    local hum = v.Humanoid
+
+                    if _G.AutoHitbox and hum.Health > 0 then
+                        -- NPC is Alive: Expand Hitbox
+                        count = count + 1
+                        pcall(function() 
+                            head.Size = Vector3.new(50, 50, 50) 
+                            head.CanCollide = false 
+                            head.Transparency = 1 -- Hide hitbox while active
+                        end)
+                        Cache[v] = true
+                        
+                        if myRP then
+                            local d = (head.Position - myRP.Position).Magnitude
+                            if d < dist then dist = d end
+                        end
+                    else
+                        -- NPC is Dead or Toggled Off: Shrink Hitbox
+                        pcall(function() 
+                            head.Size = Vector3.new(1, 1, 1) 
+                            head.CanCollide = true 
+                            head.Transparency = 0 -- Make visible again
+                        end)
+                        Cache[v] = nil
+                    end
+                end
+            end
+        end
+        unitCount, currentDist = count, dist
+    end
+end)
